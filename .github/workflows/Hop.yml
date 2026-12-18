@@ -1,0 +1,65 @@
+name: ios
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "Cargo profile (dist = fat LTO, slow; release = faster CI)"
+        type: choice
+        options: [release, dist]
+        default: release
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  PROFILE: ${{ github.event_name == 'workflow_dispatch' && inputs.profile || 'release' }}
+
+jobs:
+  ios:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ios-${{ env.PROFILE }}
+
+      - name: Build Rust iOS static library (p2ios)
+        env:
+          IPHONEOS_DEPLOYMENT_TARGET: "14.0"
+        run: |
+          cargo build --locked --profile "$PROFILE" -p p2ios --lib --target aarch64-apple-ios
+
+      - name: Link and package unsigned IPA
+        run: |
+          set -euo pipefail
+          mkdir -p Payload/Postal2.app
+
+          xcrun --sdk iphoneos clang -arch arm64 -miphoneos-version-min=14.0 -fobjc-arc \
+            ios/Postal2/main.m \
+            "target/aarch64-apple-ios/$PROFILE/libpostal2_ios.a" \
+            -framework UIKit -framework Foundation \
+            -framework Metal -framework MetalKit -framework QuartzCore \
+            -framework CoreGraphics -framework CoreVideo \
+            -framework AudioToolbox -framework AVFoundation -framework CoreAudio \
+            -framework GameController -framework SystemConfiguration \
+            -lc++ \
+            -o Payload/Postal2.app/Postal2
+
+          cp ios/Postal2/Info.plist Payload/Postal2.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :CFBundleExecutable string Postal2" Payload/Postal2.app/Info.plist || \
+            /usr/libexec/PlistBuddy -c "Set :CFBundleExecutable Postal2" Payload/Postal2.app/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :MinimumOSVersion string 14.0" Payload/Postal2.app/Info.plist || \
+            /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion 14.0" Payload/Postal2.app/Info.plist
+
+          chmod +x Payload/Postal2.app/Postal2
+          zip -qry Postal2-iOS-Unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Postal2-iOS-Unsigned
+          path: Postal2-iOS-Unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
