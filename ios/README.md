@@ -6,22 +6,15 @@ does not contain POSTAL 2 data; you must provide your own game installation.
 
 ## Build
 
-### Signed iPhone/iPad build without local Xcode
+### SideStore build without local Xcode
 
-The repository's **Actions → ios → Run workflow** can build an Ad Hoc IPA on GitHub's macOS
-runner. Dispatch it from the repository's default branch. Before running it, add these Actions
-repository secrets:
+The repository's **Actions → ios → Run workflow** builds an unsigned iPhone/iPad IPA on GitHub's
+macOS runner. Dispatch it from the repository's default branch, then download the
+`Postal2-iOS-Unsigned` artifact from the completed run and import the IPA into SideStore. No Apple
+signing secrets or Ad Hoc profile are needed in GitHub; SideStore signs the app for your device.
 
-- `IOS_CERTIFICATE_P12_BASE64`: base64-encoded Apple Distribution `.p12` certificate.
-- `IOS_CERTIFICATE_PASSWORD`: password used when exporting the `.p12`.
-- `IOS_PROVISIONING_PROFILE_BASE64`: base64-encoded Ad Hoc provisioning profile for
-  `com.postal2.app.ios` that includes your iPhone/iPad UDID.
-- `IOS_TEAM_ID`: your Apple Developer Team ID.
-
-The workflow verifies the profile's Team ID, bundle ID, and Ad Hoc signing mode, then uploads
-`Postal2-iOS-AdHoc` as a short-lived workflow artifact. Download the IPA from the completed run and
-install it using Apple Configurator or an iOS device-management/install service. The included
-profile only permits installation on devices registered in that profile.
+The unsigned IPA is only a build artifact; it must be signed by SideStore before iOS will install
+it. SideStore's signing/refresh limits still apply.
 
 ### Build locally
 
