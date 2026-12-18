@@ -1,0 +1,52 @@
+name: release-ios
+
+# Extends Postal2Rust CI to produce an unsigned iOS ARM64 IPA on macos-14.
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "Cargo profile (dist = fat LTO, release = faster CI)"
+        type: choice
+        options: [dist, release]
+        default: release
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  PROFILE: ${{ github.event_name == 'workflow_dispatch' && inputs.profile || 'release' }}
+
+jobs:
+  ios:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ios-${{ env.PROFILE }}
+      - name: Build Rust static library / binary (iOS ARM64)
+        env:
+          IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        run: cargo build --locked --profile "$PROFILE" -p p2game --target aarch64-apple-ios
+      - name: Generate Xcode project (XcodeGen)
+        run: |
+          brew install xcodegen
+          xcodegen generate --spec tools/ios/project.yml
+      - name: Build unsigned .app bundle
+        run: |
+          xcodebuild -project Postal2Rust.xcodeproj -scheme Postal2Rust \
+            -configuration Release -sdk iphoneos \
+            CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO \
+            CONFIGURATION_BUILD_DIR=./build-ios
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p Payload
+          cp -R build-ios/Postal2Rust.app Payload/Postal2Rust.app
+          zip -qry Postal2Rust-ios-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-unsigned-ipa
+          path: Postal2Rust-ios-unsigned.ipa
+          if-no-files-found: error
