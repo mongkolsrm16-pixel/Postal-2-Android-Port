@@ -1,0 +1,28 @@
+ios:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ios-${{ env.PROFILE }}
+      - name: Build (iOS ARM64)
+        env:
+          SDKROOT: /Applications/Xcode.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk
+          IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        run: |
+          cargo build --locked --profile "$PROFILE" -p p2game --bin p2game --target aarch64-apple-ios
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p Payload/Postal2Rust.app
+          cp "target/aarch64-apple-ios/$PROFILE/p2game" "Payload/Postal2Rust.app/Postal2Rust"
+          chmod +x "Payload/Postal2Rust.app/Postal2Rust"
+          cp tools/release/Info-ios.plist "Payload/Postal2Rust.app/Info.plist"
+          zip -qry Postal2Rust-ios-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: Postal2Rust-ios-unsigned.ipa
+          if-no-files-found: error
