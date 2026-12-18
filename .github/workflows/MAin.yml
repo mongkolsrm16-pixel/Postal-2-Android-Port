@@ -1,0 +1,106 @@
+name: release-ios
+
+# Builds Postal2Rust for iOS (aarch64-apple-ios) as a self-contained workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "Cargo profile (dist = fat LTO, slow; release = faster CI)"
+        type: choice
+        options: [dist, release]
+        default: release
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  PROFILE: ${{ github.event_name == 'workflow_dispatch' && inputs.profile || 'release' }}
+
+jobs:
+  ios:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ios-${{ env.PROFILE }}
+      - name: Build Rust binary / staticlib (iOS ARM64)
+        env:
+          IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        run: cargo build --locked --profile "$PROFILE" -p p2game --target aarch64-apple-ios
+      - name: Assemble unsigned .app bundle
+        run: |
+          mkdir -p Payload/Postal2Rust.app
+          BIN_PATH="target/aarch64-apple-ios/$PROFILE/p2game"
+          LIB_PATH="target/aarch64-apple-ios/$PROFILE/libp2game.a"
+
+          if [ -f "$BIN_PATH" ]; then
+            cp "$BIN_PATH" Payload/Postal2Rust.app/Postal2Rust
+          elif [ -f "$LIB_PATH" ]; then
+            xcrun --sdk iphoneos clang -arch arm64 -miphoneos-version-min=15.0 -fobjc-arc \
+              tools/ios/main.m "$LIB_PATH" \
+              -framework UIKit -framework Metal -framework QuartzCore \
+              -framework CoreAudio -framework AudioToolbox -framework GameController \
+              -framework CoreFoundation -framework Foundation -framework Security \
+              -lc++ -o Payload/Postal2Rust.app/Postal2Rust
+          else
+            echo "Neither $BIN_PATH nor $LIB_PATH was produced."
+            ls -la "target/aarch64-apple-ios/$PROFILE"
+            exit 1
+          fi
+
+          if [ -f "tools/ios/Info.plist" ]; then
+            cp tools/ios/Info.plist Payload/Postal2Rust.app/Info.plist
+          else
+            cat << 'EOF' > Payload/Postal2Rust.app/Info.plist
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleExecutable</key>
+            <string>Postal2Rust</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.postal2rust.ios</string>
+            <key>CFBundleName</key>
+            <string>Postal 2</string>
+            <key>CFBundleDisplayName</key>
+            <string>Postal 2</string>
+            <key>CFBundlePackageType</key>
+            <string>APPL</string>
+            <key>CFBundleShortVersionString</key>
+            <string>1.0.0</string>
+            <key>CFBundleVersion</key>
+            <string>1</string>
+            <key>LSRequiresIPhoneOS</key>
+            <true/>
+            <key>MinimumOSVersion</key>
+            <string>15.0</string>
+            <key>UIFileSharingEnabled</key>
+            <true/>
+            <key>LSSupportsOpeningDocumentsInPlace</key>
+            <true/>
+            <key>P2AssetBundleSubpath</key>
+            <string>Postal2Data</string>
+            <key>UISupportedInterfaceOrientations</key>
+            <array>
+              <string>UIInterfaceOrientationLandscapeLeft</string>
+              <string>UIInterfaceOrientationLandscapeRight</string>
+            </array>
+          </dict>
+          </plist>
+          EOF
+          fi
+
+          chmod +x Payload/Postal2Rust.app/Postal2Rust
+          file Payload/Postal2Rust.app/Postal2Rust
+      - name: Package unsigned IPA
+        run: |
+          zip -qry Postal2Rust-ios-unsigned.ipa Payload
+          ls -lh Postal2Rust-ios-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-unsigned-ipa
+          path: Postal2Rust-ios-unsigned.ipa
+          if-no-files-found: error
