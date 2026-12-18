@@ -7,7 +7,7 @@ version.workspace = true
 
 [lib]
 name = "postal2"
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 
 # The window modules included by path use these crates directly, so they must be dependencies here too.
 # Same set as p2game's `window` feature.
@@ -31,5 +31,9 @@ p2input = { path = "../p2input", features = ["bevy"] }
 p2fx = { path = "../p2fx" }
 # Same winit as bevy_winit: window resize requests from the video settings (settings.rs).
 winit = { version = "0.30", default-features = false }
-# Same Bevy as p2game; the android feature selects the NativeActivity backend.
+# Same Bevy as p2game; Android uses NativeActivity while iOS supplies its own entry point.
+[target.'cfg(target_os = "android")'.dependencies]
 bevy = { version = "0.19", features = ["android-native-activity"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+bevy = { version = "0.19" }

@@ -1,4 +1,4 @@
-//! Android touch controls. Taps and drags become the same events the keyboard and mouse produce,
+//! Mobile touch controls. Taps and drags become the same events the keyboard and mouse produce,
 //! so the player's own bindings decide what each control does:
 //! - Buttons press the key bound to their command (`Fire`, `Jump`, `Duck`, ...).
 //! - The stick presses `MoveForward` / `MoveBack` / `StrafeLeft` / `StrafeRight`.
@@ -55,21 +55,18 @@ pub(crate) struct TouchCtl {
 }
 
 impl TouchCtl {
-    /// On Android the layout lives in the app's files dir (`touch_layout.txt`); it is created with
-    /// the defaults the first time. Elsewhere, or if the file is broken, the defaults are used.
+    /// The layout lives in the app's private files on Android or Documents on iOS.
     pub(crate) fn load() -> Self {
         let mut layout = Layout::default();
-        #[cfg(target_os = "android")]
-        {
-            const PATH: &str = "/data/data/com.postal2.app/files/touch_layout.txt";
-            match std::fs::read_to_string(PATH) {
+        if let Some(path) = layout_path() {
+            match std::fs::read_to_string(&path) {
                 // Archivo de otra versión (diseño viejo): se reemplaza por el actual.
                 Ok(text) if text.starts_with(p2touch::LAYOUT_HEADER) => match Layout::from_text(&text) {
                     Ok(l) => layout = l,
                     Err(e) => eprintln!("touch_layout.txt: {e}; uso el diseño por defecto"),
                 },
                 _ => {
-                    let _ = std::fs::write(PATH, layout.to_text());
+                    let _ = std::fs::write(path, layout.to_text());
                 }
             }
         }
@@ -77,28 +74,38 @@ impl TouchCtl {
     }
 }
 
-/// Archivo del diseño en Android (el editor lo escribe).
-const LAYOUT_PATH: &str = "/data/data/com.postal2.app/files/touch_layout.txt";
+fn layout_path() -> Option<std::path::PathBuf> {
+    #[cfg(target_os = "android")]
+    {
+        Some("/data/data/com.postal2.app/files/touch_layout.txt".into())
+    }
+    #[cfg(target_os = "ios")]
+    {
+        Some(std::path::PathBuf::from(std::env::var_os("HOME")?).join("Documents/touch_layout.txt"))
+    }
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    {
+        None
+    }
+}
 
 impl TouchCtl {
     /// Vuelve a leer el diseño cuando el archivo cambia, para ver los cambios del editor sin reiniciar.
     /// Mira la fecha de modificación cada medio segundo; si el archivo no es de esta versión, lo ignora.
     fn reload_if_changed(&mut self, dt: f32) {
-        if !cfg!(target_os = "android") {
-            return;
-        }
+        let Some(path) = layout_path() else { return };
         self.reload_in -= dt;
         if self.reload_in > 0.0 {
             return;
         }
         self.reload_in = 0.5;
-        let Ok(meta) = std::fs::metadata(LAYOUT_PATH) else { return };
+        let Ok(meta) = std::fs::metadata(&path) else { return };
         let Ok(modified) = meta.modified() else { return };
         if self.mtime == Some(modified) {
             return;
         }
         self.mtime = Some(modified);
-        if let Ok(text) = std::fs::read_to_string(LAYOUT_PATH) {
+        if let Ok(text) = std::fs::read_to_string(path) {
             if text.starts_with(p2touch::LAYOUT_HEADER) {
                 if let Ok(layout) = Layout::from_text(&text) {
                     self.layout = layout;
@@ -252,7 +259,7 @@ pub(crate) fn frame(
     out
 }
 
-// --- On-screen controls (Android only) -------------------------------------------------------
+// --- On-screen controls ----------------------------------------------------------------------
 
 /// What one overlay node draws: the stick ring, its knob (follows the thumb) or a button.
 #[derive(Component, Clone, Copy)]
@@ -272,6 +279,12 @@ const KNOB_RATIO: f32 = 0.5;
 
 /// Icon of each control, from the design in assets/touch. None: no icon, drawn as a labelled dot.
 fn icon(a: Action) -> Option<&'static str> {
+    #[cfg(target_os = "ios")]
+    {
+        let _ = a;
+        return None;
+    }
+    #[cfg(not(target_os = "ios"))]
     Some(match a {
         Action::Fire => "touch/disparar.png",
         Action::AltFire => "touch/Alt.png",
@@ -284,6 +297,18 @@ fn icon(a: Action) -> Option<&'static str> {
         Action::NextWeapon => "touch/cambiar-arma.png",
         Action::Holster | Action::PrevWeapon => return None,
     })
+}
+
+fn stick_icon(path: &'static str) -> Option<&'static str> {
+    #[cfg(target_os = "ios")]
+    {
+        let _ = path;
+        None
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        Some(path)
+    }
 }
 
 fn label(a: Action) -> &'static str {
@@ -353,7 +378,7 @@ pub(crate) fn overlay_system(
     ctl: Res<TouchCtl>,
     mut parts: Query<(&OverlayPart, &mut Node, &mut Visibility, Option<&mut ImageNode>, Option<&mut BackgroundColor>)>,
 ) {
-    if !cfg!(target_os = "android") {
+    if !cfg!(any(target_os = "android", target_os = "ios")) {
         return;
     }
     let l = &ctl.layout;
@@ -361,8 +386,8 @@ pub(crate) fn overlay_system(
     if parts.is_empty() {
         overlay.spawned = true;
         eprintln!("touch overlay: {} piezas", 2 + l.buttons.len());
-        spawn_part(&mut commands, &assets, OverlayPart::Stick, Some("touch/joystick-base.png"), "");
-        spawn_part(&mut commands, &assets, OverlayPart::Knob, Some("touch/joystick-adentro.png"), "");
+        spawn_part(&mut commands, &assets, OverlayPart::Stick, stick_icon("touch/joystick-base.png"), "");
+        spawn_part(&mut commands, &assets, OverlayPart::Knob, stick_icon("touch/joystick-adentro.png"), "");
         for b in &l.buttons {
             spawn_part(&mut commands, &assets, OverlayPart::Button(b.action), icon(b.action), label(b.action));
         }

@@ -1,0 +1,13 @@
+[package]
+name = "p2ios"
+description = "iOS static-library entry point for the POSTAL 2 Bevy host"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[lib]
+name = "postal2_ios"
+crate-type = ["staticlib"]
+
+[dependencies]
+postal2 = { package = "p2android", path = "../p2android" }

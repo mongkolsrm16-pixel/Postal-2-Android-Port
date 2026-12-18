@@ -66,7 +66,7 @@ pub(crate) fn install(app: &mut App, sim: &mut Sim, game_root: &std::path::Path)
     // PRUEBA (Android): cámara de limpieza. Las cámaras 3D y de lienzo no borran el fondo, así que
     // sin esto cada frame se dibuja encima del anterior. Esta cámara (orden -2) borra a negro y no
     // dibuja nada (capa 31 vacía), y siempre va antes que las demás.
-    if cfg!(target_os = "android") {
+    if cfg!(any(target_os = "android", target_os = "ios")) {
         app.world_mut().spawn((
             bevy::prelude::Camera2d,
             bevy::prelude::Camera {
