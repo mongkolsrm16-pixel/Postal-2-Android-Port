@@ -18,9 +18,6 @@ use p2touch::{Action, Layout};
 const STICK_COMMANDS: [&str; 4] = ["MoveForward", "MoveBack", "StrafeLeft", "StrafeRight"];
 /// Stick deflection (0..1) before a direction counts as pressed.
 const STICK_DEADZONE: f32 = 0.3;
-/// A press that stays this close (px) and this short (s) is a tap.
-const TAP_SLOP_PX: f32 = 16.0;
-const TAP_MAX_SECS: f32 = 0.3;
 
 #[derive(Clone, Copy)]
 enum Zone {
@@ -31,10 +28,8 @@ enum Zone {
 
 struct Finger {
     zone: Zone,
-    start: Vec2,
     last: Vec2,
-    age: f32,
-    /// Key held by a button, released when the finger lifts.
+    /// Key held by a button or menu click, released when the finger lifts.
     key: Option<Key>,
     /// Stick commands currently held, with the key each one resolved to.
     held: Vec<(&'static str, Key)>,
@@ -166,12 +161,20 @@ pub(crate) fn frame(
         } else {
             Zone::Look
         };
-        let mut f = Finger { zone, start: p, last: p, age: 0.0, key: None, held: Vec::new() };
-        if let Zone::Button(a) = zone {
-            if let Some(k) = button_key(a, resolve) {
-                out.events.push(ev(k, KeyAction::Press, 0.0));
-                f.key = Some(k);
+        let mut f = Finger { zone, last: p, key: None, held: Vec::new() };
+        match zone {
+            Zone::Button(a) => {
+                if let Some(k) = button_key(a, resolve) {
+                    out.events.push(ev(k, KeyAction::Press, 0.0));
+                    f.key = Some(k);
+                }
             }
+            Zone::Look if menu => {
+                out.mouse = Some((p.x * scale, p.y * scale));
+                out.events.push(ev(Key::LEFT_MOUSE, KeyAction::Press, 0.0));
+                f.key = Some(Key::LEFT_MOUSE);
+            }
+            _ => {}
         }
         ctl.fingers.insert(t.id(), f);
     }
@@ -180,7 +183,6 @@ pub(crate) fn frame(
     for t in touches.iter() {
         let p = t.position();
         let Some(f) = ctl.fingers.get_mut(&t.id()) else { continue };
-        f.age += dt;
         match f.zone {
             Zone::Look => {
                 if menu {
@@ -250,10 +252,8 @@ pub(crate) fn frame(
         for (_, k) in f.held {
             out.events.push(ev(k, KeyAction::Release, 0.0));
         }
-        if menu && (f.last - f.start).length() <= TAP_SLOP_PX && f.age <= TAP_MAX_SECS {
+        if menu {
             out.mouse = Some((f.last.x * scale, f.last.y * scale));
-            out.events.push(ev(Key::LEFT_MOUSE, KeyAction::Press, 0.0));
-            out.events.push(ev(Key::LEFT_MOUSE, KeyAction::Release, 0.0));
         }
     }
     out
