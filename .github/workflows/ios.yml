@@ -30,6 +30,9 @@ jobs:
         with:
           key: ios-simulator
 
+      - name: Validate Xcode project
+        run: plutil -lint ios/Postal2.xcodeproj/project.pbxproj
+
       - name: Build iOS Simulator app
         run: |
           xcodebuild \
@@ -53,6 +56,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ios-device
+
+      - name: Validate Xcode project
+        run: plutil -lint ios/Postal2.xcodeproj/project.pbxproj
 
       - name: Build unsigned iPhone app
         run: |
