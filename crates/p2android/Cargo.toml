@@ -31,6 +31,8 @@ p2input = { path = "../p2input", features = ["bevy"] }
 p2fx = { path = "../p2fx" }
 # Same winit as bevy_winit: window resize requests from the video settings (settings.rs).
 winit = { version = "0.30", default-features = false }
+bevy_ecs = "0.19"
+encase = "0.12"
 # Same Bevy as p2game; Android uses NativeActivity while iOS supplies its own entry point.
 [target.'cfg(target_os = "android")'.dependencies]
 bevy = { version = "0.19", features = ["android-native-activity"] }
