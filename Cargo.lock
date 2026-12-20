@@ -4093,6 +4093,7 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "bevy_ecs",
+ "bevy_render",
  "encase",
  "glam",
  "p2anim",
